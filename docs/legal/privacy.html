@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GullyHunt Privacy Policy</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 760px; margin: 0 auto; padding: 24px 18px 60px; line-height: 1.6; color: #1f1a17; background: #fffaf3; }
+  h1 { font-size: 1.8rem; margin-bottom: 0; } h2 { margin-top: 2rem; font-size: 1.2rem; }
+  .muted { color: #6b5f57; } table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  td, th { border: 1px solid #e3d6c8; padding: 8px; vertical-align: top; text-align: left; } th { background: #f6eadb; }
+  a { color: #b33208; } .hi { background: #fff1de; padding: 12px 16px; border-radius: 10px; }
+</style>
+</head>
+<body>
+<h1>GullyHunt Privacy Policy</h1>
+<p class="muted">Effective 2 December 2026 · App: GullyHunt (com.gullyhunt.app) · Made by the GullyHunt team · Contact: <a href="mailto:gullyhunt.support@gmail.com">gullyhunt.support@gmail.com</a></p>
+
+<p>GullyHunt is a free treasure-hunt game that turns real places near you into riddles. This page explains what we collect, why, who processes it, how long we keep it, and how you can delete it. GullyHunt is for adults (18+). Points in GullyHunt are only for fun and can never be exchanged for money.</p>
+
+<h2>1. What we collect and why</h2>
+<table>
+<tr><th>Data</th><th>Why</th><th>Kept</th></tr>
+<tr><td>Google sign-in (your Google account id, name and email, held by Firebase Authentication)</td><td>To sign you in and keep your progress. Your email is never shown to other players and is not stored in our game database.</td><td>Until you delete your account</td></tr>
+<tr><td>Display name you choose, optional mobile number, language, "18+" confirmation</td><td>Your profile. Only the display name is shown to others (ranks, crews, feed); the mobile number is private and never shown.</td><td>Until you delete your account</td></tr>
+<tr><td>Precise location (only while you use the app)</td><td>To find safe nearby places for your hunt, check that you reached a place (within 100 m), and show district / state ranks. We store the hunt's start point and the chosen places in the hunt; your district and state for ranks. We do not track you in the background.</td><td>Hunts are deleted when their game time ends (12 hours to 7 days); district / state until you delete your account</td></tr>
+<tr><td>Check-in photos (taken in the app's camera)</td><td>To check that the photo shows the place or object. The photo is checked on your phone and by an AI (Google Gemini, or Anthropic's Claude as a backup) through our server, then deleted. We keep only the result.</td><td>Not kept</td></tr>
+<tr><td>Photos you choose to share in the feed</td><td>Shown to other players. Faces are blurred on your phone first; captions lose phone numbers, emails and links; only district / state is shown, never the exact place. Home photos are shared only with your explicit consent each time.</td><td>Until you or an admin remove them, or you delete your account</td></tr>
+<tr><td>Game progress (points history, stamps, kingdom flags, finished place ids, crews)</td><td>To run the game, ranks and rewards.</td><td>Until you delete your account</td></tr>
+<tr><td>Feedback you send (rating, topic, message)</td><td>To improve the app. Phone numbers, emails and links are removed from the message.</td><td>Until you delete your account</td></tr>
+<tr><td>App integrity and crash data (Firebase App Check / Play Integrity, Firebase Crashlytics: device model, OS, app version, crash stack)</td><td>To block fake apps and fix crashes. No name, email or location is added to crash reports.</td><td>App Check: not stored by us; crash reports: up to 90 days (Firebase)</td></tr>
+</table>
+
+<h2>2. Who processes your data</h2>
+<ul>
+<li><b>Google Firebase</b> (Authentication, Cloud Firestore, App Check, Crashlytics): our backend.</li>
+<li><b>Our AI server</b> (Google Cloud, United States): checks your sign-in, writes riddles and checks photos. It keeps no photos and logs no names, emails or locations.</li>
+<li><b>Google Gemini API</b>: photo checks and some riddles.</li>
+<li><b>Anthropic (Claude API)</b>: a backup used only when the services above are unavailable, for the same photo checks and riddles. It receives only the photo being checked or the riddle prompt, never your name, email or account.</li>
+<li><b>AI text providers</b> through our router (for example Groq, Cerebras, Mistral, OpenRouter): only riddle prompts with place names and kinds. Never photos, names, emails or your location.</li>
+<li><b>Google Maps Platform</b> (Places, Maps SDK): nearby places and the hint map.</li>
+<li><b>OpenStreetMap</b> (Overpass servers, through our server's cache) and <b>Wikipedia</b>: public map and place data. Only an approximate area (~1 km) is sent.</li>
+<li><b>Google Play</b>: in-app updates and the optional review card.</li>
+</ul>
+<p>We do not sell your data, show ads, or share your data for advertising.</p>
+
+<h2>3. Safety rules built in</h2>
+<ul>
+<li>Outdoor hunts only from 6 AM to 7 PM; hunts avoid big roads, railways and water.</li>
+<li>Other players never see your exact location, email, mobile number or account id.</li>
+<li>Feed posts can be reported; three reports hide a post until an admin reviews it.</li>
+</ul>
+
+<h2>4. Your choices and rights</h2>
+<ul>
+<li>Edit your name, mobile number and language in Profile.</li>
+<li>Turn location or camera permission off in Android settings (some game modes then won't work).</li>
+<li><b>Delete your account and data</b>: in the app, Profile → "Delete my account". Or see <a href="delete-account">how to delete without the app</a>. Everything listed above is deleted; you are removed from crews and friends' hunts.</li>
+<li>Questions or requests (including access to or correction of your data): <a href="mailto:gullyhunt.support@gmail.com">gullyhunt.support@gmail.com</a>. We reply within 30 days.</li>
+</ul>
+
+<h2>5. Children</h2>
+<p>GullyHunt accounts are for people aged 18 and over. We do not knowingly collect data from children. If you believe a child has an account, write to us and we will delete it.</p>
+
+<h2>6. Security</h2>
+<p>Data travels over HTTPS. Database access is limited by security rules (for example, only you can read your profile and points). No secret keys are inside the app.</p>
+
+<h2>7. Changes</h2>
+<p>If this policy changes, we will update this page and the date above, and tell you in the app for important changes.</p>
+
+<div class="hi">
+<h2>हिंदी में सारांश</h2>
+<p>GullyHunt आपकी Google साइन-इन जानकारी, आपका चुना हुआ नाम, (वैकल्पिक) मोबाइल नंबर, ऐप चलाते समय आपकी सटीक लोकेशन, खेल की प्रगति और आपकी राय रखता है। चेक-इन फ़ोटो जाँच के बाद मिटा दी जाती हैं; फ़ीड में आप ख़ुद फ़ोटो डालें तो चेहरे धुंधले होते हैं और सिर्फ़ ज़िला/राज्य दिखता है। आपका ईमेल, नंबर या सटीक जगह दूसरे खिलाड़ियों को कभी नहीं दिखती। हम आपका डेटा बेचते नहीं, विज्ञापन नहीं दिखाते। अकाउंट मिटाने के लिए: ऐप में प्रोफ़ाइल → "मेरा अकाउंट डिलीट करें", या <a href="delete-account">यह पेज</a>। सवाल: <a href="mailto:gullyhunt.support@gmail.com">gullyhunt.support@gmail.com</a>। ऐप सिर्फ़ 18+ के लिए है।</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,52 @@
+# {HOST} = <ip-with-dashes>.sslip.io (startup.sh fills it in on every boot).
+# Public legal pages (Google Play): /privacy and /delete-account, from /opt/freellmapi/legal.
+(legal) {
+  @privacy path /privacy /privacy/ /privacy.html
+  handle @privacy {
+    root * /srv/legal
+    rewrite * /privacy.html
+    file_server
+  }
+  @delete path /delete-account /delete-account/ /delete-account.html
+  handle @delete {
+    root * /srv/legal
+    rewrite * /delete-account.html
+    file_server
+  }
+}
+
+(security) {
+  header {
+    Strict-Transport-Security "max-age=31536000"
+    X-Content-Type-Options nosniff
+    -Server
+  }
+}
+
+{HOST} {
+  @api path /v1/*
+  handle @api {
+    request_body {
+      max_size 8MB
+    }
+    reverse_proxy 127.0.0.1:8080
+  }
+  import legal
+  handle {
+    respond "not found" 404
+  }
+  import security
+}
+
+# The app's public domain (DNS: an A record for gullyhunt.jio.center to this VM's IP).
+# Only the legal pages live here; Caddy gets its HTTPS certificate once the DNS points here.
+gullyhunt.jio.center {
+  import legal
+  handle / {
+    redir /privacy 302
+  }
+  handle {
+    respond "not found" 404
+  }
+  import security
+}

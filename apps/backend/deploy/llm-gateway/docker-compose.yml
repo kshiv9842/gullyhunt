@@ -1,0 +1,54 @@
+# GullyHunt AI server: FreeLLMAPI router + our LLM gateway + Caddy (HTTPS).
+# Lives in /opt/freellmapi on the VM. Only Caddy faces the internet, and it only forwards
+# /v1/* to the gateway, which checks the Firebase login + App Check on every request.
+# The FreeLLMAPI dashboard is reachable only through an SSH tunnel to 127.0.0.1:3001.
+services:
+  freellmapi:
+    image: ghcr.io/tashfeenahmed/freellmapi:latest
+    env_file: [.env]
+    environment: { NODE_ENV: production, PORT: 3001 }
+    ports: ["127.0.0.1:3001:3001"]
+    volumes: [freellmapi-data:/app/server/data]
+    restart: unless-stopped
+    mem_limit: 600m
+
+  gateway:
+    image: node:24.11.1-alpine3.22
+    command: ["node", "/app/server.ts"]
+    working_dir: /app
+    env_file: [gateway.env]
+    environment: { PORT: 8080, FREELLM_URL: "http://freellmapi:3001/v1", NODE_ENV: production }
+    # Service account (account deletion, server check-ins) and the shared OpenStreetMap cache.
+    volumes: ["./gateway:/app:ro", "./hunt-cleanup.json:/run/secrets/hunt-cleanup.json:ro", "./overpass-cache:/cache/overpass"]
+    ports: ["127.0.0.1:8080:8080"]
+    user: "node"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [freellmapi]
+    restart: unless-stopped
+    mem_limit: 128m
+
+  # Hourly (host cron, see README "Expired hunts"): deletes hunts whose game time is over.
+  # Not started by `up`; cron runs `docker compose run --rm cleanup`.
+  cleanup:
+    image: node:24.11.1-alpine3.22
+    profiles: ["cron"]
+    command: ["node", "/app/expired-hunts.ts"]
+    environment: { SA_KEY_FILE: /run/secrets/hunt-cleanup.json, FIREBASE_PROJECT: gullyhunt-app-tspd }
+    volumes: ["./cleanup:/app:ro", "./hunt-cleanup.json:/run/secrets/hunt-cleanup.json:ro"]
+    user: "node"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+
+  caddy:
+    image: caddy:2.8.4
+    network_mode: host
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data", "./legal:/srv/legal:ro"]
+    restart: unless-stopped
+
+volumes:
+  freellmapi-data:
+  caddy-data:

@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private explorer profile including 18+ age verification, contact info, language preference, and progression stats.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Explorer display name." },
+        "phoneNumber": { "type": "string", "description": "Optional Indian mobile contact for team/school coordination (PII isolated to owner)." },
+        "preferredLanguage": { "type": "string", "enum": ["EN", "HI", "BOTH"] },
+        "ageVerified": { "type": "boolean", "description": "Must be true (18+ only)." },
+        "role": { "type": "string", "enum": ["EXPLORER", "TEACHER"] },
+        "totalPoints": { "type": "integer", "description": "Total lifetime points." },
+        "level": { "type": "integer", "description": "Current explorer level (>= 1)." },
+        "huntsCompleted": { "type": "integer" },
+        "spotsVerified": { "type": "integer" },
+        "dailyStreak": { "type": "integer" },
+        "lastDailyDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "phoneNumber",
+        "preferredLanguage",
+        "ageVerified",
+        "role",
+        "totalPoints",
+        "level",
+        "huntsCompleted",
+        "spotsVerified",
+        "dailyStreak",
+        "lastDailyDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII scorecard for GullyHunt explorer rankings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "totalPoints": { "type": "integer" },
+        "level": { "type": "integer" },
+        "huntsCompleted": { "type": "integer" },
+        "spotsVerified": { "type": "integer" },
+        "badgeTitle": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "totalPoints",
+        "level",
+        "huntsCompleted",
+        "spotsVerified",
+        "badgeTitle",
+        "updatedAt"
+      ]
+    },
+    "Hunt": {
+      "title": "Hunt",
+      "description": "Safe walking loop treasure hunt with 4-8 real local spots, bilingual riddles, and AI photo check-in state.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string" },
+        "memberUids": { "type": "array", "description": "Bounded list of participant UIDs (1..20)." },
+        "title": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SOLO", "TEAM", "DAILY", "SCHOOL"] },
+        "localityName": { "type": "string" },
+        "joinCode": { "type": "string" },
+        "openToJoin": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED"] },
+        "totalDistanceKm": { "type": "number" },
+        "startLat": { "type": "number" },
+        "startLng": { "type": "number" },
+        "spotCount": { "type": "integer" },
+        "completedSpots": { "type": "integer" },
+        "totalPointsEarned": { "type": "integer" },
+        "dailyDate": { "type": "string" },
+        "schoolSubject": { "type": "string" },
+        "spots": { "type": "array", "description": "Bounded list of 1..10 ordered spots forming a safe walking loop." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "creatorUid",
+        "memberUids",
+        "title",
+        "mode",
+        "localityName",
+        "joinCode",
+        "openToJoin",
+        "status",
+        "totalDistanceKm",
+        "startLat",
+        "startLng",
+        "spotCount",
+        "completedSpots",
+        "totalPointsEarned",
+        "dailyDate",
+        "schoolSubject",
+        "spots",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated explorer profile and PII."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII leaderboard entries."
+    },
+    "/hunts/{huntId}": {
+      "schema": { "$ref": "#/entities/Hunt" },
+      "description": "Active and completed treasure hunts across Solo, Team, Daily, and School modes."
+    }
+  }
+}

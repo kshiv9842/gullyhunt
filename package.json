@@ -1,0 +1,17 @@
+{
+  "name": "gullyhunt",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "demo": "npm run demo -w @gullyhunt/hunt-engine",
+    "osm:fetch": "npm run osm:fetch -w @gullyhunt/backend --",
+    "hunt:map": "npm run hunt:map -w @gullyhunt/backend --",
+    "osm:review": "npm run osm:review -w @gullyhunt/backend --",
+    "mappls:compare": "npm run mappls:compare -w @gullyhunt/backend --"
+  }
+}

@@ -1,0 +1,806 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function me() {
+      return request.auth.uid;
+    }
+
+    function userDoc(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function ledgerDoc(uid, id) {
+      return /databases/$(database)/documents/users/$(uid)/ledger/$(id);
+    }
+
+    function huntDoc(id) {
+      return /databases/$(database)/documents/hunts/$(id);
+    }
+
+    function postDoc(id) {
+      return /databases/$(database)/documents/posts/$(id);
+    }
+
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function optionalShortString(data, key, max) {
+      return !(key in data) || (data[key] is string && data[key].size() <= max);
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string &&
+             data.uid.size() >= 1 &&
+             data.uid.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 2 &&
+             data.displayName.size() <= 40 &&
+             data.phoneNumber is string &&
+             data.phoneNumber.size() <= 20 &&
+             data.preferredLanguage in ['EN', 'HI', 'BOTH'] &&
+             data.ageVerified is bool &&
+             data.role in ['EXPLORER', 'TEACHER'] &&
+             data.totalPoints is int &&
+             data.totalPoints >= 0 &&
+             data.level is int &&
+             data.level >= 1 &&
+             data.huntsCompleted is int &&
+             data.huntsCompleted >= 0 &&
+             data.spotsVerified is int &&
+             data.spotsVerified >= 0 &&
+             data.dailyStreak is int &&
+             data.dailyStreak >= 0 &&
+             data.lastDailyDate is string &&
+             data.lastDailyDate.size() <= 20 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    // A name others can see (leaderboard, feed, crews) is never a phone number or an email
+    // (owner, 30 Nov 2026): no run of 5+ digits and no "@". The app cleans names before writing.
+    function isPublicName(n) {
+      return n is string && !n.matches('.*[0-9]{5,}.*') && !n.matches('.*@.*');
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.uid is string &&
+             data.uid.size() >= 1 &&
+             data.uid.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 2 &&
+             data.displayName.size() <= 40 &&
+             isPublicName(data.displayName) &&
+             data.totalPoints is int &&
+             data.totalPoints >= 0 &&
+             data.level is int &&
+             data.level >= 1 &&
+             data.huntsCompleted is int &&
+             data.huntsCompleted >= 0 &&
+             data.spotsVerified is int &&
+             data.spotsVerified >= 0 &&
+             data.badgeTitle is string &&
+             data.badgeTitle.size() >= 2 &&
+             data.badgeTitle.size() <= 40 &&
+             optionalShortString(data, 'district', 60) &&
+             optionalShortString(data, 'state', 60) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time &&
+             // The public row can't be inflated: it must equal the (ledger-checked) profile.
+             data.totalPoints == getAfter(userDoc(data.uid)).data.totalPoints;
+    }
+
+    function isValidHunt(data) {
+      return data.creatorUid is string &&
+             data.creatorUid.size() >= 1 &&
+             data.creatorUid.size() <= 128 &&
+             data.memberUids is list &&
+             data.memberUids.size() >= 1 &&
+             data.memberUids.size() <= 20 &&
+             data.memberUids[0] is string &&
+             data.title is string &&
+             data.title.size() >= 3 &&
+             data.title.size() <= 100 &&
+             data.mode in ['SOLO', 'TEAM', 'DAILY', 'SCHOOL', 'HOME', 'FRIEND'] &&
+             optionalShortString(data, 'fromName', 40) &&
+             data.localityName is string &&
+             data.localityName.size() >= 2 &&
+             data.localityName.size() <= 100 &&
+             data.joinCode is string &&
+             data.joinCode.size() <= 12 &&
+             data.openToJoin is bool &&
+             data.status in ['ACTIVE', 'COMPLETED'] &&
+             data.totalDistanceKm is number &&
+             (data.totalDistanceKm >= 0.5 || data.mode == 'HOME') &&
+             (!('scored' in data) || data.scored is bool) &&
+             data.totalDistanceKm <= 15.0 &&
+             (!('routes' in data) || (data.routes is map && data.routes.size() <= 20)) &&
+             (!('difficulty' in data) || data.difficulty in ['', 'EASY', 'MEDIUM', 'HARD', 'EXPAND']) &&
+             data.startLat is number &&
+             data.startLat >= -90.0 &&
+             data.startLat <= 90.0 &&
+             data.startLng is number &&
+             data.startLng >= -180.0 &&
+             data.startLng <= 180.0 &&
+             data.spotCount is int &&
+             data.spotCount >= 1 &&
+             data.spotCount <= 10 &&
+             data.completedSpots is int &&
+             data.completedSpots >= 0 &&
+             data.completedSpots <= data.spotCount &&
+             data.totalPointsEarned is int &&
+             data.totalPointsEarned >= 0 &&
+             data.dailyDate is string &&
+             data.dailyDate.size() <= 20 &&
+             data.schoolSubject is string &&
+             data.schoolSubject.size() <= 80 &&
+             data.spots is list &&
+             data.spots.size() >= 1 &&
+             data.spots.size() <= 10 &&
+             data.spots[0] is map &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'uid', 'displayName', 'phoneNumber', 'preferredLanguage',
+                         'ageVerified', 'role', 'totalPoints', 'level',
+                         'huntsCompleted', 'spotsVerified', 'dailyStreak',
+                         'lastDailyDate', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'displayName', 'phoneNumber', 'preferredLanguage',
+                         'ageVerified', 'role', 'totalPoints', 'level',
+                         'huntsCompleted', 'spotsVerified', 'dailyStreak',
+                         'lastDailyDate', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Profile edit: never points.
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'phoneNumber', 'preferredLanguage',
+                           'ageVerified', 'role', 'updatedAt'
+                         ]) ||
+                         // Points: exactly one NEW ledger line in the same write, and the total
+                         // moves by exactly its points. A ledger id can exist once, so no award
+                         // is ever paid twice (offline retries, double taps, replays).
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'totalPoints', 'level', 'huntsCompleted', 'spotsVerified',
+                             'dailyStreak', 'lastDailyDate', 'lastLedgerId', 'updatedAt'
+                           ]) &&
+                           incoming().lastLedgerId is string &&
+                           isValidId(incoming().lastLedgerId) &&
+                           !exists(ledgerDoc(userId, incoming().lastLedgerId)) &&
+                           existsAfter(ledgerDoc(userId, incoming().lastLedgerId)) &&
+                           incoming().totalPoints == existing().totalPoints +
+                             getAfter(ledgerDoc(userId, incoming().lastLedgerId)).data.points &&
+                           incoming().spotsVerified <= existing().spotsVerified + 1 &&
+                           incoming().huntsCompleted <= existing().huntsCompleted + 1 &&
+                           incoming().dailyStreak <= existing().dailyStreak + 1
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'uid', 'displayName', 'totalPoints', 'level',
+                         'huntsCompleted', 'spotsVerified', 'badgeTitle', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'displayName', 'totalPoints', 'level',
+                         'huntsCompleted', 'spotsVerified', 'badgeTitle', 'updatedAt',
+                         'district', 'state'
+                       ]) &&
+                       isValidLeaderboardEntry(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'totalPoints', 'level',
+                         'huntsCompleted', 'spotsVerified', 'badgeTitle', 'updatedAt',
+                         'district', 'state'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // Dual-route hunts: each member picks "LOCATION" or "AAS_PASS" (from home) once, for themselves.
+    function validRoute(v) {
+      return v in ['LOCATION', 'AAS_PASS'];
+    }
+    function routesOf(d) {
+      return d.get('routes', {});
+    }
+    // Checked only when an update touches `routes` (keeps ordinary progress writes cheap).
+    function ownRouteSetOnce() {
+      return routesOf(incoming()).diff(routesOf(existing())).removedKeys().size() == 0 &&
+             routesOf(incoming()).diff(routesOf(existing())).changedKeys().size() == 0 &&
+             routesOf(incoming()).diff(routesOf(existing())).addedKeys().hasOnly([me()]) &&
+             validRoute(routesOf(incoming()).get(me(), 'LOCATION'));
+    }
+    function routeOk(changed) {
+      return !('routes' in changed) || ownRouteSetOnce();
+    }
+
+    // Time-bound games (owner, 30 Nov 2026). Game time per kind (app: core/HuntTtl.kt):
+    // friend hunts up to 7 days, everything else up to 24 h. A few minutes' slack for clocks.
+    function maxGameTime(mode) {
+      return duration.value(mode == 'FRIEND' ? 168 : 24, 'h') + duration.value(10, 'm');
+    }
+    function validExpiry(d) {
+      return d.expiresAt is timestamp &&
+             d.expiresAt > request.time &&
+             d.expiresAt <= request.time + maxGameTime(d.mode);
+    }
+    // Still in its game time (hunts from older apps have no end time until it is set).
+    function huntOpen() {
+      return !('expiresAt' in existing()) || request.time < existing().expiresAt;
+    }
+
+    // `changed` = the keys this update touches, computed once per request.
+    function huntUpdateOk(changed) {
+      return (
+               // Action 1: Join an open Team or School hunt
+               existing().openToJoin == true &&
+               !(me() in existing().memberUids) &&
+               me() in incoming().memberUids &&
+               incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+               incoming().memberUids.hasAll(existing().memberUids) &&
+               changed.hasOnly(['memberUids', 'updatedAt', 'routes']) &&
+               routeOk(changed)
+             ) ||
+             (
+               // Action 2: Member updates progress / unlocks hint / verifies spot / picks route
+               me() in existing().memberUids &&
+               incoming().creatorUid == existing().creatorUid &&
+               incoming().createdAt == existing().createdAt &&
+               incoming().mode == existing().mode &&
+               changed.hasOnly(['spots', 'completedSpots', 'totalPointsEarned', 'status', 'updatedAt', 'routes']) &&
+               routeOk(changed)
+             );
+    }
+
+    match /hunts/{huntId} {
+      allow get: if isSignedIn() &&
+                    isValidId(huntId) &&
+                    (request.auth.uid in existing().memberUids || existing().openToJoin == true);
+
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in resource.data.memberUids || resource.data.openToJoin == true);
+
+      allow create: if isSignedIn() &&
+                       isValidId(huntId) &&
+                       incoming().creatorUid == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll([
+                         'creatorUid', 'memberUids', 'title', 'mode', 'localityName',
+                         'joinCode', 'openToJoin', 'status', 'totalDistanceKm',
+                         'startLat', 'startLng', 'spotCount', 'completedSpots',
+                         'totalPointsEarned', 'dailyDate', 'schoolSubject', 'spots',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'creatorUid', 'memberUids', 'title', 'mode', 'localityName',
+                         'joinCode', 'openToJoin', 'status', 'totalDistanceKm',
+                         'startLat', 'startLng', 'spotCount', 'completedSpots',
+                         'totalPointsEarned', 'dailyDate', 'schoolSubject', 'spots',
+                         'createdAt', 'updatedAt', 'scored', 'fromName', 'routes', 'difficulty',
+                         'expiresAt', 'v'
+                       ]) &&
+                       // v2 hunts: place stops are checked in by the server (serverChecks).
+                       (!('v' in incoming()) || incoming().v in [1, 2]) &&
+                       (!('expiresAt' in incoming()) || validExpiry(incoming())) &&
+                       // The creator may set only their own route.
+                       routesOf(incoming()).keys().hasOnly([me()]) &&
+                       (!(me() in routesOf(incoming())) || validRoute(routesOf(incoming())[me()])) &&
+                       isValidHunt(incoming());
+
+      // Google Maps Platform terms: coordinates from Google Places may be kept 30 days.
+      // Members may then clear them, even on completed hunts (same number of stops, nothing else).
+      // Cheap checks first: the rules engine allows only 1000 expressions per request, and
+      // comparing whole hunt documents (up to 10 stops) is the expensive part.
+      allow update: if isSignedIn() &&
+                       isValidId(huntId) &&
+                       existing().createdAt < request.time - duration.value(30, 'd') &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().spots.size() == existing().spots.size() &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['spots', 'updatedAt']) &&
+                       isValidHunt(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(huntId) &&
+                       existing().status != 'COMPLETED' &&
+                       huntOpen() &&
+                       huntUpdateOk(incoming().diff(existing()).affectedKeys()) &&
+                       isValidHunt(incoming());
+
+      // A hunt made by an older app gets its end time once, from its creator (then it ends and
+      // the TTL policy deletes it like any other).
+      allow update: if isSignedIn() &&
+                       isValidId(huntId) &&
+                       existing().creatorUid == request.auth.uid &&
+                       !('expiresAt' in existing()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['expiresAt', 'updatedAt']) &&
+                       incoming().expiresAt is timestamp &&
+                       incoming().expiresAt <= request.time + maxGameTime(existing().mode);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(huntId) &&
+                       existing().creatorUid == request.auth.uid;
+    }
+      // ---- Points ledger -----------------------------------------------------------------
+    // One line per award; ids are deterministic (com.gullyhunt.play.LedgerIds) and lines are
+    // never edited or deleted. Values mirror com.gullyhunt.play.Rewards / PlayRules.
+
+    function validStopAward(uid, d) {
+      let hunt = getAfter(huntDoc(d.ref)).data;
+      let spot = hunt.spots[d.stopIndex];
+      return d.stopIndex >= 0 && d.stopIndex < hunt.spots.size() &&
+             uid in hunt.memberUids &&
+             hunt.get('scored', true) == true &&
+             !(hunt.mode == 'FRIEND' && uid == hunt.creatorUid) &&
+             spot.spotCompleted == true &&
+             uid in spot.get('teamUids', []) &&
+             // Server check-ins (owner, 2 Dec 2026): in v2 hunts a real place solved on the
+             // Location route pays only with the server's stamp (only the server can write it).
+             (hunt.get('v', 1) < 2 || spot.get('kind', 'SPOT') != 'SPOT' ||
+              spot.get('aiFeedback', '') == 'aas_pass' ||
+              hunt.get('serverChecks', {}).get(string(d.stopIndex), false) == true) &&
+             ((hunt.mode == 'DAILY' && d.points == spot.points + 25) ||
+              (hunt.mode != 'DAILY' && d.points == spot.points));
+    }
+
+    function validDoneAward(uid, d) {
+      let hunt = getAfter(huntDoc(d.ref)).data;
+      return uid in hunt.memberUids && hunt.status == 'COMPLETED' && hunt.get('scored', true) == true &&
+             !(hunt.mode == 'FRIEND' && uid == hunt.creatorUid) &&
+             ((hunt.mode == 'HOME' && d.points == 30) || (hunt.mode != 'HOME' && d.points == 100));
+    }
+
+    function validPostAward(uid, id, d) {
+      return d.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             id.matches('^post_' + d.dateKey + '_[1-3]$') &&
+             d.points == 10 &&
+             !exists(postDoc(d.ref)) &&
+             existsAfter(postDoc(d.ref)) &&
+             getAfter(postDoc(d.ref)).data.authorUid == uid &&
+             getAfter(postDoc(d.ref)).data.scoredLedgerId == id;
+    }
+
+    function validReversal(uid, d) {
+      let post = get(postDoc(d.ref)).data;
+      let total = get(userDoc(uid)).data.totalPoints;
+      return post.authorUid == uid &&
+             post.scoredLedgerId != '' &&
+             (post.status == 'REMOVED' || !existsAfter(postDoc(d.ref))) &&
+             (d.points == -10 || (total < 10 && d.points == -total));
+    }
+
+    function validCivic(uid, d) {
+      let reportId = d.ref + '_' + string(d.stopIndex) + '_' + uid;
+      let hunt = getAfter(huntDoc(d.ref)).data;
+      return d.points == 10 &&
+             !exists(/databases/$(database)/documents/civicReports/$(reportId)) &&
+             existsAfter(/databases/$(database)/documents/civicReports/$(reportId)) &&
+             hunt.spots[d.stopIndex].spotCompleted == true &&
+             uid in hunt.spots[d.stopIndex].get('teamUids', []);
+    }
+
+    function validAward(uid, id, d) {
+      return (d.kind == 'WELCOME' && id == 'welcome' && d.points == 20) ||
+             (d.kind == 'QUIZ' && d.ref in ['safety'] && id == 'quiz_' + d.ref && d.points == 20) ||
+             (d.kind == 'STOP' && isValidId(d.ref) && id == 'stop_' + d.ref + '_' + string(d.stopIndex) && validStopAward(uid, d)) ||
+             (d.kind == 'HUNT_DONE' && isValidId(d.ref) && id == 'done_' + d.ref && validDoneAward(uid, d)) ||
+             (d.kind == 'POST' && isValidId(d.ref) && validPostAward(uid, id, d)) ||
+             (d.kind == 'POST_REVERSAL' && isValidId(d.ref) && id == 'rev_' + d.ref && validReversal(uid, d)) ||
+             (d.kind == 'CIVIC' && isValidId(d.ref) && id == 'civic_' + d.ref + '_' + string(d.stopIndex) && validCivic(uid, d));
+    }
+
+    // Private place history: ids of places / challenges a player finished, kept after their
+    // time-bound hunts are deleted so the next hunt brings new places. Ids only, owner only.
+    match /users/{userId}/history/{docId} {
+      allow get: if isSignedIn() && me() == userId && docId == 'places';
+      allow create, update: if isSignedIn() && me() == userId && docId == 'places' &&
+                               incoming().keys().hasOnly(['spotIds', 'challengeIds', 'updatedAt']) &&
+                               incoming().spotIds is list && incoming().spotIds.size() <= 1000 &&
+                               incoming().challengeIds is list && incoming().challengeIds.size() <= 1000;
+      allow delete: if isSignedIn() && me() == userId;
+    }
+
+    match /users/{userId}/ledger/{entryId} {
+      allow get, list: if isSignedIn() && me() == userId;
+      allow create: if isSignedIn() &&
+                       me() == userId &&
+                       isValidId(entryId) &&
+                       incoming().keys().hasAll(['kind', 'points', 'ref', 'stopIndex', 'dateKey', 'createdAt']) &&
+                       incoming().keys().hasOnly(['kind', 'points', 'ref', 'stopIndex', 'dateKey', 'createdAt']) &&
+                       incoming().points is int &&
+                       incoming().ref is string && incoming().ref.size() <= 128 &&
+                       incoming().stopIndex is int &&
+                       incoming().dateKey is string && incoming().dateKey.size() <= 10 &&
+                       incoming().createdAt == request.time &&
+                       // Only together with the matching change to the player's totals.
+                       getAfter(userDoc(userId)).data.lastLedgerId == entryId &&
+                       validAward(userId, entryId, incoming());
+      allow update, delete: if false;
+    }
+
+    // ---- Empire ("Mera Rajya") -----------------------------------------------------------
+    // Lands show only a colour and a random tag; the tag lives in the owner's private doc.
+    // No daily cap; a 4 h shield after every claim; never on closed kinds of place (app filter).
+    function empireMeDoc(uid) {
+      return /databases/$(database)/documents/users/$(uid)/empire/me;
+    }
+    function flagDoc(uid, day) {
+      return /databases/$(database)/documents/users/$(uid)/flags/$(day);
+    }
+    function landDoc(id) {
+      return /databases/$(database)/documents/lands/$(id);
+    }
+    function myLandTag() {
+      return get(empireMeDoc(me())).data.tag;
+    }
+    function pad2(n) {
+      return (n < 10 ? '0' : '') + string(n);
+    }
+    // The Empire day starts 06:00 IST = 00:30 UTC, so it is the UTC date of (now - 30 min).
+    function empireDayStart() {
+      return request.time - duration.value(30, 'm');
+    }
+    function empireDayKey() {
+      return string(empireDayStart().year()) + '-' + pad2(empireDayStart().month()) + '-' + pad2(empireDayStart().day());
+    }
+    // 19:00 IST (13:30 UTC) on today's Empire day.
+    function empireDayEnd() {
+      return timestamp.date(empireDayStart().year(), empireDayStart().month(), empireDayStart().day()) + duration.value(810, 'm');
+    }
+    // Each claim has its own private record, id "<landId>_<claims>", written in the same batch.
+    function claimFlagId(landId) {
+      return landId + '_' + string(incoming().claims);
+    }
+    function validLandWrite(landId) {
+      return isSignedIn() &&
+             isValidId(landId) &&
+             get(userDoc(me())).data.ageVerified == true &&
+             incoming().keys().hasAll(['ownerTag', 'color', 'claimedAt', 'dayKey', 'district', 'claims', 'difficulty']) &&
+             incoming().keys().hasOnly(['ownerTag', 'color', 'claimedAt', 'dayKey', 'district', 'claims', 'difficulty']) &&
+             incoming().ownerTag == myLandTag() &&
+             incoming().color in ['#8B1A1A', '#1E3A8A', '#047857', '#7C3AED', '#B45309', '#BE185D', '#0E7490', '#4D7C0F'] &&
+             incoming().claimedAt == request.time &&
+             incoming().dayKey == empireDayKey() &&
+             incoming().district is string && incoming().district.size() <= 60 &&
+             incoming().claims is int &&
+             incoming().difficulty in ['EASY', 'MEDIUM', 'HARD', 'EXPAND'] &&
+             !exists(flagDoc(me(), claimFlagId(landId))) &&
+             getAfter(flagDoc(me(), claimFlagId(landId))).data.landId == landId;
+    }
+
+    match /lands/{landId} {
+      allow get, list: if isSignedIn();
+      allow create: if validLandWrite(landId) && incoming().claims == 1;
+      allow update: if validLandWrite(landId) &&
+                       // The 4 h shield is over.
+                       existing().claimedAt + duration.value(4, 'h') <= request.time &&
+                       existing().ownerTag != incoming().ownerTag &&
+                       incoming().claims == existing().claims + 1;
+      allow delete: if false;
+    }
+
+    match /users/{userId}/empire/{docId} {
+      allow get: if isSignedIn() && me() == userId;
+      allow create: if isSignedIn() &&
+                       me() == userId &&
+                       docId == 'me' &&
+                       incoming().keys().hasOnly(['tag', 'createdAt']) &&
+                       incoming().tag is string &&
+                       incoming().tag.matches('^[0-9a-f]{16}$') &&
+                       incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /users/{userId}/flags/{flagId} {
+      allow get, list: if isSignedIn() && me() == userId;
+      allow create: if isSignedIn() &&
+                       me() == userId &&
+                       incoming().keys().hasAll(['landId', 'spotName', 'spotType', 'claimedAt', 'took', 'wholeDay', 'dayEnd', 'dayKey', 'difficulty']) &&
+                       incoming().keys().hasOnly(['landId', 'spotName', 'spotType', 'claimedAt', 'took', 'wholeDay', 'dayEnd', 'dayKey', 'difficulty']) &&
+                       isValidId(incoming().landId) &&
+                       flagId == incoming().landId + '_' + string(getAfter(landDoc(incoming().landId)).data.claims) &&
+                       incoming().spotName is string && incoming().spotName.size() <= 80 &&
+                       incoming().spotType is string && incoming().spotType.size() <= 30 &&
+                       incoming().claimedAt == request.time &&
+                       incoming().dayKey == empireDayKey() &&
+                       // "took": the land was someone else's before this flag.
+                       incoming().took == exists(landDoc(incoming().landId)) &&
+                       incoming().wholeDay == false &&
+                       incoming().dayEnd == empireDayEnd() &&
+                       incoming().difficulty == getAfter(landDoc(incoming().landId)).data.difficulty &&
+                       getAfter(landDoc(incoming().landId)).data.claimedAt == request.time &&
+                       getAfter(landDoc(incoming().landId)).data.ownerTag == myLandTag();
+      // "Whole day": the same claim is still standing at or after 19:00.
+      allow update: if isSignedIn() &&
+                       me() == userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['wholeDay']) &&
+                       incoming().wholeDay == true &&
+                       request.time >= existing().dayEnd &&
+                       get(landDoc(existing().landId)).data.ownerTag == myLandTag() &&
+                       get(landDoc(existing().landId)).data.claimedAt == existing().claimedAt;
+      allow delete: if false;
+    }
+
+    // ---- Admins (added by the owner in the Firebase console) ----------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && me() == uid;
+    }
+
+    // ---- Feed --------------------------------------------------------------------------
+    // Opt-in photos, faces blurred on the phone, district/state only. Reports hide a post
+    // after 3 different players; admins restore or remove; removal takes the points back.
+    match /posts/{postId} {
+      allow get: if isSignedIn() &&
+                    (existing().status == 'ACTIVE' || existing().authorUid == me() || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.status == 'ACTIVE' || resource.data.authorUid == me() || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().keys().hasAll([
+                         'authorUid', 'authorName', 'caption', 'category', 'district', 'state',
+                         'status', 'likeCount', 'reportCount', 'scoredLedgerId', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorUid', 'authorName', 'caption', 'category', 'district', 'state',
+                         'status', 'likeCount', 'reportCount', 'scoredLedgerId', 'createdAt', 'official',
+                         'home', 'consentAt'
+                       ]) &&
+                       // A photo from inside a home needs the player's explicit consent, every time.
+                       (!('home' in incoming()) || incoming().home == false ||
+                        (incoming().home == true && incoming().consentAt == request.time)) &&
+                       // Team posts ("GullyHunt Team ✓"): admins only, and they never earn points.
+                       (!('official' in incoming()) || incoming().official == false ||
+                        (incoming().official == true && isAdmin() && incoming().scoredLedgerId == '')) &&
+                       incoming().authorUid == me() &&
+                       get(userDoc(me())).data.ageVerified == true &&
+                       incoming().authorName is string && incoming().authorName.size() <= 40 && isPublicName(incoming().authorName) &&
+                       incoming().caption is string && incoming().caption.size() <= 140 &&
+                       incoming().category is string && incoming().category.size() <= 30 &&
+                       incoming().district is string && incoming().district.size() <= 60 &&
+                       incoming().state is string && incoming().state.size() <= 60 &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().likeCount == 0 &&
+                       incoming().reportCount == 0 &&
+                       incoming().scoredLedgerId is string &&
+                       (incoming().scoredLedgerId == '' || existsAfter(ledgerDoc(me(), incoming().scoredLedgerId))) &&
+                       incoming().createdAt == request.time &&
+                       existsAfter(/databases/$(database)/documents/posts/$(postId)/image/data);
+
+      allow update: if isSignedIn() && (
+                       // Like / unlike (never your own post), with the like doc in the same write.
+                       (
+                         existing().status == 'ACTIVE' &&
+                         me() != existing().authorUid &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['likeCount']) &&
+                         (
+                           (incoming().likeCount == existing().likeCount + 1 &&
+                            !exists(/databases/$(database)/documents/posts/$(postId)/likes/$(me())) &&
+                            existsAfter(/databases/$(database)/documents/posts/$(postId)/likes/$(me()))) ||
+                           (incoming().likeCount == existing().likeCount - 1 &&
+                            exists(/databases/$(database)/documents/posts/$(postId)/likes/$(me())) &&
+                            !existsAfter(/databases/$(database)/documents/posts/$(postId)/likes/$(me())))
+                         )
+                       ) ||
+                       // Report: once per player; the 3rd report hides the post.
+                       (
+                         existing().status == 'ACTIVE' &&
+                         me() != existing().authorUid &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'status']) &&
+                         incoming().reportCount == existing().reportCount + 1 &&
+                         !exists(/databases/$(database)/documents/posts/$(postId)/reports/$(me())) &&
+                         existsAfter(/databases/$(database)/documents/posts/$(postId)/reports/$(me())) &&
+                         ((incoming().reportCount >= 3 && incoming().status == 'HIDDEN') ||
+                          (incoming().reportCount < 3 && incoming().status == existing().status))
+                       ) ||
+                       // Admin moderation.
+                       (
+                         isAdmin() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+                         incoming().status in ['ACTIVE', 'HIDDEN', 'REMOVED']
+                       )
+                     );
+
+      // Author deletes; a scored post must give its points back in the same write.
+      allow delete: if isSignedIn() &&
+                       existing().authorUid == me() &&
+                       (existing().scoredLedgerId == '' ||
+                        exists(ledgerDoc(me(), 'rev_' + postId)) ||
+                        existsAfter(ledgerDoc(me(), 'rev_' + postId)));
+
+      match /image/{imageId} {
+        allow get: if isSignedIn() &&
+                      imageId == 'data' &&
+                      (get(postDoc(postId)).data.status == 'ACTIVE' ||
+                       get(postDoc(postId)).data.authorUid == me() ||
+                       isAdmin());
+        allow create: if isSignedIn() &&
+                         imageId == 'data' &&
+                         !exists(postDoc(postId)) &&
+                         getAfter(postDoc(postId)).data.authorUid == me() &&
+                         incoming().keys().hasOnly(['jpegB64']) &&
+                         incoming().jpegB64 is string &&
+                         incoming().jpegB64.size() <= 250000;
+        allow delete: if isSignedIn() && get(postDoc(postId)).data.authorUid == me();
+      }
+
+      match /likes/{uid} {
+        allow get: if isSignedIn() && me() == uid;
+        allow create: if isSignedIn() &&
+                         me() == uid &&
+                         incoming().keys().hasOnly(['createdAt']) &&
+                         incoming().createdAt == request.time &&
+                         getAfter(postDoc(postId)).data.likeCount == get(postDoc(postId)).data.likeCount + 1;
+        allow delete: if isSignedIn() &&
+                         me() == uid &&
+                         getAfter(postDoc(postId)).data.likeCount == get(postDoc(postId)).data.likeCount - 1;
+      }
+
+      match /reports/{uid} {
+        allow get: if isSignedIn() && (me() == uid || isAdmin());
+        allow list: if isAdmin();
+        allow create: if isSignedIn() &&
+                         me() == uid &&
+                         incoming().keys().hasOnly(['reason', 'createdAt']) &&
+                         incoming().reason in ['FACE_OR_PERSON', 'PRIVATE_PLACE', 'RUDE_OR_WRONG', 'SPAM'] &&
+                         incoming().createdAt == request.time &&
+                         getAfter(postDoc(postId)).data.reportCount == get(postDoc(postId)).data.reportCount + 1;
+      }
+    }
+
+    // ---- Crews (persistent teams) ------------------------------------------------------
+    // Players join themselves with the code; nobody is added without consent.
+    match /crews/{crewId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(crewId) &&
+                       incoming().keys().hasAll(['name', 'leaderUid', 'memberUids', 'memberNames', 'joinCode', 'createdAt']) &&
+                       incoming().keys().hasOnly(['name', 'leaderUid', 'memberUids', 'memberNames', 'joinCode', 'createdAt']) &&
+                       incoming().leaderUid == me() &&
+                       incoming().memberUids == [me()] &&
+                       incoming().memberNames.keys().hasOnly([me()]) &&
+                       incoming().memberNames[me()] is string &&
+                       incoming().memberNames[me()].size() <= 40 &&
+                       isPublicName(incoming().memberNames[me()]) &&
+                       incoming().name is string &&
+                       incoming().name.size() >= 2 && incoming().name.size() <= 30 &&
+                       incoming().joinCode is string &&
+                       incoming().joinCode.matches('^[A-Z0-9]{6}$') &&
+                       incoming().createdAt == request.time;
+
+      allow update: if isSignedIn() &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames']) &&
+                       incoming().memberNames.diff(existing().memberNames).affectedKeys().hasOnly([me()]) &&
+                       (
+                         // Join (max 10 members).
+                         (
+                           !(me() in existing().memberUids) &&
+                           existing().memberUids.size() < 10 &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           me() in incoming().memberUids &&
+                           incoming().memberNames[me()] is string &&
+                           incoming().memberNames[me()].size() <= 40 &&
+                           isPublicName(incoming().memberNames[me()])
+                         ) ||
+                         // Leave (the leader ends the crew by deleting it instead).
+                         (
+                           me() in existing().memberUids &&
+                           me() != existing().leaderUid &&
+                           !(me() in incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           !(me() in incoming().memberNames)
+                         )
+                       );
+
+      allow delete: if isSignedIn() && existing().leaderUid == me();
+    }
+
+    // ---- Admin-published content: event banners, regional challenge packs -------------
+    match /events/{eventId} {
+      allow get, list: if isSignedIn();
+    }
+
+    match /challengePacks/{packId} {
+      allow get, list: if isSignedIn();
+    }
+
+    // ---- Civic answers ("is the hand pump working?"); read by admins only -------------
+    // In-app feedback (owner, 1 Dec 2026; app FeedbackRules): players only send, admins read.
+    // No updates or deletes from the app; values mirror com.gullyhunt.play.FeedbackRules.
+    match /feedback/{feedbackId} {
+      allow get, list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(feedbackId) &&
+                       incoming().keys().hasOnly(['uid', 'rating', 'category', 'message', 'appVersion', 'lang', 'createdAt']) &&
+                       incoming().keys().hasAll(['uid', 'rating', 'category', 'message', 'createdAt']) &&
+                       incoming().uid == me() &&
+                       incoming().rating is int && incoming().rating >= 1 && incoming().rating <= 5 &&
+                       incoming().category in ['BUG', 'IDEA', 'RIDDLES', 'PLACES', 'OTHER'] &&
+                       incoming().message is string && incoming().message.size() <= 1000 &&
+                       optionalShortString(incoming(), 'appVersion', 20) &&
+                       optionalShortString(incoming(), 'lang', 4) &&
+                       incoming().createdAt == request.time;
+    }
+
+    match /civicReports/{reportId} {
+      allow get, list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       incoming().keys().hasAll(['uid', 'huntId', 'stopIndex', 'placeId', 'check', 'ok', 'toldSomeone', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'huntId', 'stopIndex', 'placeId', 'check', 'ok', 'toldSomeone', 'createdAt']) &&
+                       incoming().uid == me() &&
+                       incoming().huntId is string && isValidId(incoming().huntId) &&
+                       incoming().stopIndex is int &&
+                       reportId == incoming().huntId + '_' + string(incoming().stopIndex) + '_' + me() &&
+                       incoming().placeId is string && incoming().placeId.size() <= 80 &&
+                       incoming().check in ['HAND_PUMP_WORKS', 'BUS_SHELTER_OK', 'PLAYGROUND_SAFE'] &&
+                       incoming().ok is bool &&
+                       incoming().toldSomeone is bool &&
+                       incoming().createdAt == request.time &&
+                       existsAfter(ledgerDoc(me(), 'civic_' + incoming().huntId + '_' + string(incoming().stopIndex)));
+    }
+  }
+}

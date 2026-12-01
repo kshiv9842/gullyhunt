@@ -1,0 +1,6 @@
+{
+  "name": "GullyHunt",
+  "description": "Real-life treasure hunt for Indian villages, towns, and cities with AI-verified photo check-ins, Hindi and English riddles, Solo/Team/Daily/School modes, and safe walking loops.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

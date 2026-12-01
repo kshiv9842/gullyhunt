@@ -1,0 +1,27 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.expo/
+*.log
+.DS_Store
+out/
+
+# Service-account keys (cron on the AI server VM) never go in the repo
+hunt-cleanup.json
+*-sa.json
+
+# Firebase app config: download from the Firebase console (Project settings → your Android app).
+# Kept out of this public repo until the API key is restricted (package + SHA).
+apps/android/app/google-services.json
+# Android / Gradle / IDE
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+*.keystore
+*.jks
+docs/store.zip
